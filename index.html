@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kau Goreskan — Interactive Lyric Canvas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-1: #0b0a10;
+      --bg-2: #171224;
+      --glass: rgba(255, 255, 255, 0.06);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --text: #f7f4fc;
+      --muted: rgba(247, 244, 252, 0.68);
+      --accent: #f28cb1;
+      --accent-2: #9b8cff;
+      --glow-1: rgba(242, 140, 177, 0.28);
+      --glow-2: rgba(155, 140, 255, 0.22);
+    }
+
+    body[data-theme="sunset"] {
+      --bg-1: #120c0a;
+      --bg-2: #261412;
+      --accent: #ff9e6d;
+      --accent-2: #ffd166;
+      --glow-1: rgba(255, 158, 109, 0.28);
+      --glow-2: rgba(255, 209, 102, 0.2);
+    }
+
+    body[data-theme="midnight"] {
+      --bg-1: #070d16;
+      --bg-2: #0e1e33;
+      --accent: #67d4ff;
+      --accent-2: #8a7cff;
+      --glow-1: rgba(103, 212, 255, 0.26);
+      --glow-2: rgba(138, 124, 255, 0.22);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+      color: var(--text);
+      background: linear-gradient(150deg, var(--bg-1), var(--bg-2));
+      overflow-x: hidden;
+      position: relative;
+      transition: background 0.6s ease;
+    }
+
+    /* Ambient blobs & particle canvas */
+    .ambient-orb {
+      position: fixed;
+      border-radius: 999px;
+      filter: blur(75px);
+      pointer-events: none;
+      z-index: 0;
+      transition: background 0.6s ease, transform 0.8s ease;
+    }
+
+    .orb-1 {
+      width: 340px;
+      height: 340px;
+      top: -80px;
+      left: -60px;
+      background: var(--glow-1);
+      animation: floatOrb 11s ease-in-out infinite alternate;
+    }
+
+    .orb-2 {
+      width: 380px;
+      height: 380px;
+      bottom: -100px;
+      right: -80px;
+      background: var(--glow-2);
+      animation: floatOrb 14s ease-in-out infinite alternate-reverse;
+    }
+
+    @keyframes floatOrb {
+      from { transform: translate(0, 0) scale(1); }
+      to { transform: translate(26px, -22px) scale(1.08); }
+    }
+
+    #fxCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Main glass card */
+    .stage {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 480px;
+    }
+
+    .card {
+      background: var(--glass);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border: 1px solid var(--glass-border);
+      border-radius: 28px;
+      padding: 28px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      transform-style: preserve-3d;
+      transition: transform 0.2s ease, border-color 0.3s ease;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--accent);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .themes {
+      display: flex;
+      gap: 7px;
+    }
+
+    .theme-btn {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      cursor: pointer;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .theme-btn:hover { transform: scale(1.15); }
+    .theme-btn.active { border-color: #ffffff; transform: scale(1.1); }
+    .t-rose { background: linear-gradient(135deg, #f28cb1, #9b8cff); }
+    .t-sunset { background: linear-gradient(135deg, #ff9e6d, #ffd166); }
+    .t-midnight { background: linear-gradient(135deg, #67d4ff, #8a7cff); }
+
+    .title-wrap h1 {
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: 2.35rem;
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: -0.01em;
+    }
+
+    .title-wrap p {
+      margin-top: 6px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    /* Progress track */
+    .progress-wrap {
+      margin: 20px 0 14px;
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .progress-track {
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 25%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Lyric viewport */
+    .lyric-stage {
+      position: relative;
+      min-height: 152px;
+      padding: 22px;
+      border-radius: 20px;
+      background: rgba(10, 8, 15, 0.36);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+
+    .stanza-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+
+    .lyric-text {
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-style: italic;
+      font-size: 1.65rem;
+      line-height: 1.32;
+      color: var(--text);
+      min-height: 76px;
+    }
+
+    .caret {
+      display: inline-block;
+      width: 2px;
+      height: 1.1em;
+      background: var(--accent);
+      margin-left: 3px;
+      vertical-align: -2px;
+      animation: blink 0.9s steps(1) infinite;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+
+    /* Audio bar */
+    .audio-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 18px;
+      font-size: 0.82rem;
+    }
+
+    .audio-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .audio-info span:last-child {
+      font-size: 0.73rem;
+      color: var(--muted);
+    }
+
+    .btn-audio {
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: background 0.2s ease, transform 0.15s ease;
+    }
+
+    .btn-audio:hover { background: rgba(255, 255, 255, 0.16); }
+    .btn-audio:active { transform: scale(0.97); }
+
+    /* Action buttons */
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 10px;
+    }
+
+    .btn {
+      padding: 12px 16px;
+      border-radius: 14px;
+      border: none;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.16s ease, filter 0.2s ease, background 0.2s ease;
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    .btn-prev {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .btn-next {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #120d1d;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
+    }
+
+    .btn-auto {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding-inline: 14px;
+    }
+
+    .btn-auto.is-on {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    @media (max-width: 460px) {
+      .card { padding: 22px; border-radius: 22px; }
+      .title-wrap h1 { font-size: 2rem; }
+      .lyric-text { font-size: 1.42rem; }
+      .actions { grid-template-columns: 1fr 1fr; }
+      .btn-auto { grid-column: span 2; }
+    }
+  </style>
+</head>
+<body data-theme="rose">
+  <div class="ambient-orb orb-1"></div>
+  <div class="ambient-orb orb-2"></div>
+  <canvas id="fxCanvas"></canvas>
+
+  <!-- Ganti src dengan nama file MP3 kamu di folder yang sama bila punya audio -->
+  <audio id="songAudio" src="" preload="metadata"></audio>
+
+  <main class="stage">
+    <section class="card" id="tiltCard">
+      <div class="top-bar">
+        <div class="pill">
+          <span class="dot"></span>
+          <span>KAU GORESKAN</span>
+        </div>
+        <div class="themes" aria-label="Pilih nuansa warna">
+          <button class="theme-btn t-rose active" data-theme="rose" title="Rose Glass"></button>
+          <button class="theme-btn t-sunset" data-theme="sunset" title="Warm Sunset"></button>
+          <button class="theme-btn t-midnight" data-theme="midnight" title="Midnight Blue"></button>
+        </div>
+      </div>
+
+      <div class="title-wrap">
+        <h1>Kau Goreskan</h1>
+        <p>Setiap bait hadir dengan efek ketik, partikel goresan, dan nuansa kaca.</p>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-meta">
+          <span id="counterLabel">Bait 1 dari 4</span>
+          <span id="statusLabel">Typewriter Ready</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+
+      <div class="lyric-stage">
+        <div class="stanza-label" id="stanzaLabel">Pembuka</div>
+        <div class="lyric-text" id="lyricText"></div>
+      </div>
+
+      <div class="audio-box">
+        <div class="audio-info">
+          <strong>Latar Lagu (Opsional)</strong>
+          <span id="audioHint">Letakkan file MP3 di folder ini lalu isi src="audio.mp3"</span>
+        </div>
+        <button class="btn-audio" id="audioBtn" type="button">Putar</button>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-prev" id="prevBtn" type="button">Sebelumnya</button>
+        <button class="btn btn-next" id="nextBtn" type="button">Bait Berikutnya</button>
+        <button class="btn btn-auto" id="autoBtn" type="button">Auto: Off</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const verses = [
+      {
+        part: "Pembuka",
+        line: "Kau goreskan jejak pelan di ruang yang lama sunyi, membuat waktu berhenti sejenak."
+      },
+      {
+        part: "Bait I",
+        line: "Tak semua luka datang berisik; sebagian hadir seperti tinta tipis yang meresap tenang."
+      },
+      {
+        part: "Refrain",
+        line: "Dari setiap goresan yang pernah kau tinggalkan, aku belajar merangkai makna baru."
+      },
+      {
+        part: "Penutup",
+        line: "Biarlah halaman ini menyimpan rasa yang utuh—jujur, hangat, dan tak terburu-buru."
+      }
+    ];
+
+    let current = 0;
+    let typingTimer = null;
+    let autoTimer = null;
+
+    const lyricText = document.getElementById("lyricText");
+    const stanzaLabel = document.getElementById("stanzaLabel");
+    const counterLabel = document.getElementById("counterLabel");
+    const statusLabel = document.getElementById("statusLabel");
+    const progressFill = document.getElementById("progressFill");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const autoBtn = document.getElementById("autoBtn");
+    const audio = document.getElementById("songAudio");
+    const audioBtn = document.getElementById("audioBtn");
+    const audioHint = document.getElementById("audioHint");
+    const tiltCard = document.getElementById("tiltCard");
+
+    function typeLine(text) {
+      clearInterval(typingTimer);
+      lyricText.innerHTML = '<span class="caret"></span>';
+      statusLabel.textContent = "Mengetik...";
+
+      let i = 0;
+      typingTimer = setInterval(() => {
+        i++;
+        const slice = text.slice(0, i);
+        lyricText.innerHTML = `${escapeHtml(slice)}<span class="caret"></span>`;
+        if (i >= text.length) {
+          clearInterval(typingTimer);
+          statusLabel.textContent = "Selesai";
+        }
+      }, 34);
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    }
+
+    function renderVerse(idx) {
+      current = (idx + verses.length) % verses.length;
+      const item = verses[current];
+      stanzaLabel.textContent = item.part;
+      counterLabel.textContent = `Bait ${current + 1} dari ${verses.length}`;
+      progressFill.style.width = `${((current + 1) / verses.length) * 100}%`;
+      typeLine(item.line);
+      spawnBurst(window.innerWidth * 0.5, window.innerHeight * 0.45, 18);
+    }
+
+    nextBtn.addEventListener("click", () => renderVerse(current + 1));
+    prevBtn.addEventListener("click", () => renderVerse(current - 1));
+
+    autoBtn.addEventListener("click", () => {
+      if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = null;
+        autoBtn.textContent = "Auto: Off";
+        autoBtn.classList.remove("is-on");
+      } else {
+        autoBtn.textContent = "Auto: On";
+        autoBtn.classList.add("is-on");
+        autoTimer = setInterval(() => renderVerse(current + 1), 5200);
+      }
+    });
+
+    // Theme switcher
+    document.querySelectorAll(".theme-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".theme-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.body.dataset.theme = btn.dataset.theme;
+      });
+    });
+
+    // Audio toggle
+    audioBtn.addEventListener("click", async () => {
+      if (!audio.getAttribute("src")) {
+        audioHint.textContent = 'Belum ada src MP3: tambahkan file MP3 lalu isi src="..." di HTML.';
+        return;
+      }
+      if (audio.paused) {
+        try {
+          await audio.play();
+          audioBtn.textContent = "Jeda";
+          audioHint.textContent = "Sedang diputar...";
+        } catch {
+          audioHint.textContent = "Klik sekali lagi untuk mengizinkan pemutaran audio.";
+        }
+      } else {
+        audio.pause();
+        audioBtn.textContent = "Putar";
+        audioHint.textContent = "Dijeda";
+      }
+    });
+
+    // Subtle 3D card tilt on desktop pointer move
+    document.addEventListener("mousemove", (e) => {
+      if (window.innerWidth < 768) return;
+      const rx = ((e.clientY / window.innerHeight) - 0.5) * -6;
+      const ry = ((e.clientX / window.innerWidth) - 0.5) * 6;
+      tiltCard.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    });
+
+    document.addEventListener("mouseleave", () => {
+      tiltCard.style.transform = "perspective(900px) rotateX(0deg) rotateY(0deg)";
+    });
+
+    // Lightweight canvas particle effect
+    const canvas = document.getElementById("fxCanvas");
+    const ctx = canvas.getContext("2d");
+    let particles = [];
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+
+    function spawnBurst(x, y, count = 12) {
+      const color = getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#f28cb1";
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 1 + Math.random() * 2.4;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.6,
+          alpha: 0.9,
+          radius: 2 + Math.random() * 2.5,
+          color
+        });
+      }
+    }
+
+    function tickParticles() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles = particles.filter((p) => p.alpha > 0.02);
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.alpha *= 0.96;
+        ctx.save();
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      requestAnimationFrame(tickParticles);
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+    tickParticles();
+    renderVerse(0);
+  </script>
+</body>
+</html>
